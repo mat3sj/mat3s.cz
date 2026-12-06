@@ -53,6 +53,36 @@ rsync -av stats/ root@207.154.251.240:/srv/stats/
 ssh root@207.154.251.240 'install -m 644 /srv/stats/mat3s-stats.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now mat3s-stats.timer'
 ```
 
+## Zálohy
+
+`backup/backup.sh` každou noc ve 3:00 pražského času (systemd `mat3s-backup.timer`) zazálohuje databáze
+do `/srv/backups/<aplikace>/` a nechá je tam 14 dní:
+
+- Mr. Paralympia: `pg_dump` z kontejneru `db`, `paralympia-<datum>.sql.gz`, ověřený podle konce dumpu.
+- Zpěvník: online záloha SQLite z volume `zpevnik_sqlite-data`, `zpevnik-<datum>.sqlite3.gz`,
+  ověřená přes `PRAGMA integrity_check`.
+
+Stránka `/stav` varuje, když je některá záloha starší než 36 hodin. Zálohy jsou na stejném dropletu,
+takže chrání před chybou v aplikaci nebo smazáním dat, ne před ztrátou celého dropletu.
+
+Obnova:
+
+```bash
+# Mr. Paralympia
+gzip -dc /srv/backups/mr_paralympia/paralympia-<datum>.sql.gz | (cd /srv/mr_paralympia && docker compose exec -T db psql -U paralympia paralympia)
+# Zpěvník (se zastavenou appkou)
+cd /root/zpevnik && docker compose stop web
+gzip -dc /srv/backups/zpevnik/zpevnik-<datum>.sqlite3.gz > /var/lib/docker/volumes/zpevnik_sqlite-data/_data/db.sqlite3
+docker compose start web
+```
+
+Nasazení:
+
+```bash
+rsync -av backup/ root@207.154.251.240:/srv/backup/
+ssh root@207.154.251.240 'install -m 644 /srv/backup/mat3s-backup.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now mat3s-backup.timer'
+```
+
 Blok v `/srv/edge/Caddyfile`:
 
 ```

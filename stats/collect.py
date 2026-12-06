@@ -157,18 +157,23 @@ def check_site(domain):
 
 
 def read_backups():
+    """Newest backup of every app: one folder per app in BACKUPS (see backup/backup.sh)."""
     if not BACKUPS.is_dir():
         return None
-    files = [f for f in BACKUPS.rglob('*') if f.is_file()]
-    if not files:
-        return {'count': 0}
-    newest = max(files, key=lambda f: f.stat().st_mtime)
-    return {
-        'count': len(files),
-        'bytes': sum(f.stat().st_size for f in files),
-        'newest': newest.name,
-        'newest_at': datetime.fromtimestamp(newest.stat().st_mtime, timezone.utc).isoformat(),
-    }
+    apps = []
+    for folder in sorted(p for p in BACKUPS.iterdir() if p.is_dir()):
+        files = [f for f in folder.iterdir() if f.is_file() and '.tmp' not in f.name]
+        app = {'name': folder.name, 'count': len(files)}
+        if files:
+            newest = max(files, key=lambda f: f.stat().st_mtime)
+            app.update({
+                'bytes': sum(f.stat().st_size for f in files),
+                'newest': newest.name,
+                'newest_bytes': newest.stat().st_size,
+                'newest_at': datetime.fromtimestamp(newest.stat().st_mtime, timezone.utc).isoformat(),
+            })
+        apps.append(app)
+    return apps
 
 
 def main():

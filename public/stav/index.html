@@ -347,21 +347,28 @@
       }).join('')}</tbody>`;
 
     // System facts.
-    const b = d.backups;
-    let backup;
-    if (!b || !b.count) {
-      backup = { lvl: 'warn', value: 'Žádné', detail: 'v /srv/backups nic není: databáze se nezálohují' };
-      add('warn', '<b>Zálohy</b> nejsou nastavené: v <code>/srv/backups</code> nic není.');
-    } else {
+    // One card per app with backups; none at all is a warning too.
+    const backups = (d.backups ?? []).map((b) => {
+      if (!b.count) {
+        add('warn', `Záloha <b>${esc(b.name)}</b> zatím neproběhla.`);
+        return { label: `Záloha ${esc(b.name)}`, lvl: 'warn', value: 'Žádná', detail: `/srv/backups/${esc(b.name)} je prázdné` };
+      }
       const hours = (Date.now() - new Date(b.newest_at)) / 3600000;
       const lvl = level(hours, BACKUP_HOURS);
-      backup = { lvl, value: `před ${ago(b.newest_at)}`, detail: `${esc(b.newest)}<br>${b.count} souborů, ${bytes(b.bytes)}` };
-      add(lvl, `Poslední <b>záloha</b> je stará ${ago(b.newest_at)}.`);
+      add(lvl, `Poslední záloha <b>${esc(b.name)}</b> je stará ${ago(b.newest_at)}.`);
+      return {
+        label: `Záloha ${esc(b.name)}`, lvl, value: `před ${ago(b.newest_at)}`,
+        detail: `${esc(b.newest)} (${bytes(b.newest_bytes)})<br>${b.count} záloh, celkem ${bytes(b.bytes)}`,
+      };
+    });
+    if (!backups.length) {
+      add('warn', '<b>Zálohy</b> nejsou nastavené: v <code>/srv/backups</code> nic není.');
+      backups.push({ label: 'Zálohy', lvl: 'warn', value: 'Žádné', detail: 'v /srv/backups nic není: databáze se nezálohují' });
     }
     const reboot = d.host.reboot_required;
     add(reboot ? 'warn' : 'ok', '<b>Restart</b>: systém čeká na restart po aktualizaci.');
     document.getElementById('facts').innerHTML = [
-      { label: 'Zálohy', ...backup },
+      ...backups,
       { label: 'Restart po aktualizaci', lvl: reboot ? 'warn' : 'ok', value: reboot ? 'Potřeba' : 'Není potřeba',
         detail: reboot ? 'jádro nebo knihovny čekají na restart (<code>reboot</code>)' : 'systém je aktuální' },
       { label: 'Běží od', lvl: 'ok', value: dateFmt.format(Date.now() - d.host.uptime_seconds * 1000), detail: `${duration(d.host.uptime_seconds)} bez restartu` },
