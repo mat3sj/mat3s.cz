@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mat3s.cz</title>
+<meta name="description" content="Rozcestník Matesových projektů.">
+<meta name="theme-color" content="#0b0b12">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0b12;
+    --fg: #ecebf5;
+    --muted: #8d8ba3;
+    --line: rgba(255, 255, 255, .08);
+    --tile: rgba(255, 255, 255, .035);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; min-height: 100%; }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Drifting colour blobs behind everything. */
+  .aurora {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    overflow: hidden;
+    filter: blur(80px) saturate(140%);
+    opacity: .55;
+  }
+  .aurora span {
+    position: absolute;
+    width: 46vmax;
+    height: 46vmax;
+    border-radius: 50%;
+    animation: drift 28s ease-in-out infinite alternate;
+  }
+  .aurora span:nth-child(1) { background: #6d3df5; top: -18vmax; left: -12vmax; }
+  .aurora span:nth-child(2) { background: #f5a524; bottom: -24vmax; right: -14vmax; animation-duration: 34s; animation-delay: -8s; opacity: .6; }
+  .aurora span:nth-child(3) { background: #13c2a3; top: 30%; left: 45%; width: 30vmax; height: 30vmax; animation-duration: 40s; animation-delay: -16s; opacity: .5; }
+
+  @keyframes drift {
+    0%   { transform: translate(0, 0) scale(1); }
+    50%  { transform: translate(12vmax, 8vmax) scale(1.15); }
+    100% { transform: translate(-6vmax, 14vmax) scale(.9); }
+  }
+
+  /* Film grain so the gradients don't band. */
+  .grain {
+    position: fixed;
+    inset: -50%;
+    z-index: -1;
+    pointer-events: none;
+    opacity: .07;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  main {
+    flex: 1;
+    width: min(1040px, 100% - 3rem);
+    margin: 0 auto;
+    padding: clamp(3rem, 12vh, 8rem) 0 3rem;
+  }
+
+  header { margin-bottom: clamp(2.5rem, 7vh, 4.5rem); }
+
+  .prompt {
+    font-family: var(--mono);
+    font-size: .9rem;
+    color: var(--muted);
+    margin: 0 0 1rem;
+  }
+  .prompt b { color: #13c2a3; font-weight: 500; }
+
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(3.2rem, 11vw, 7rem);
+    font-weight: 700;
+    letter-spacing: -.04em;
+    line-height: .95;
+    margin: 0;
+  }
+  h1 .dot { color: var(--muted); font-weight: 400; }
+  h1 .three {
+    background: linear-gradient(120deg, #a98bff, #f5a524);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .cursor {
+    display: inline-block;
+    width: .08em;
+    height: .8em;
+    margin-left: .06em;
+    background: var(--fg);
+    vertical-align: -.02em;
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .lead {
+    color: var(--muted);
+    font-size: 1.1rem;
+    max-width: 34rem;
+    line-height: 1.55;
+    margin: 1.25rem 0 0;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .tile {
+    --accent: #a98bff;
+    --x: 50%;
+    --y: 50%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    height: 100%;
+    min-height: 220px;
+    padding: 1.5rem;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--tile);
+    color: inherit;
+    text-decoration: none;
+    overflow: hidden;
+    isolation: isolate;
+    backdrop-filter: blur(6px);
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1), border-color .25s;
+  }
+  /* Spotlight that follows the pointer (position set from JS). */
+  .tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(420px circle at var(--x) var(--y), color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%);
+    opacity: 0;
+    transition: opacity .3s;
+  }
+  a.tile:hover, a.tile:focus-visible {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: none;
+  }
+  a.tile:hover::before, a.tile:focus-visible::before { opacity: 1; }
+
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 12px;
+    font-size: 1.6rem;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    margin-bottom: .4rem;
+  }
+
+  .tile h2 { font-size: 1.35rem; margin: 0; letter-spacing: -.01em; }
+  .tile p { color: var(--muted); margin: 0; line-height: 1.5; flex: 1; }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-family: var(--mono);
+    font-size: .78rem;
+    color: var(--muted);
+    margin-top: .6rem;
+  }
+  .meta .host { color: color-mix(in srgb, var(--accent) 70%, var(--fg)); }
+  .meta .state { margin-left: auto; }
+
+  .dot-status {
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: var(--muted);
+    flex: none;
+  }
+  .dot-status[data-state="up"] { background: #3ddc84; box-shadow: 0 0 0 0 #3ddc84; animation: ping 2.4s infinite; }
+  .dot-status[data-state="down"] { background: #ff5d6c; }
+  @keyframes ping {
+    0%   { box-shadow: 0 0 0 0 rgba(61, 220, 132, .55); }
+    70%  { box-shadow: 0 0 0 7px rgba(61, 220, 132, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(61, 220, 132, 0); }
+  }
+
+  .arrow {
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
+    color: var(--muted);
+    transition: transform .25s, color .25s;
+  }
+  a.tile:hover .arrow { transform: translate(3px, -3px); color: var(--accent); }
+
+  kbd {
+    position: absolute;
+    top: 1.45rem;
+    right: 3.4rem;
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: .1rem .4rem;
+  }
+  @media (hover: none) { kbd { display: none; } }
+
+  .tile.soon {
+    border-style: dashed;
+    background: transparent;
+    backdrop-filter: none;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--muted);
+  }
+  .tile.soon .icon { background: transparent; border-style: dashed; border-color: var(--line); }
+  .tile.soon p { flex: 0; font-family: var(--mono); font-size: .85rem; }
+
+  footer {
+    width: min(1040px, 100% - 3rem);
+    margin: 0 auto;
+    padding: 1.5rem 0 2rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem;
+    font-family: var(--mono);
+    font-size: .78rem;
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="grain" aria-hidden="true"></div>
+
+<main>
+  <header>
+    <p class="prompt"><b>~</b> $ ls ./projekty</p>
+    <h1 id="title" aria-label="mat3s.cz">mat<span class="three">3</span>s<span class="dot">.cz</span><span class="cursor" aria-hidden="true"></span></h1>
+    <p class="lead">Věci, co jsem si postavil, protože jsem je chtěl mít. Vyber si dlaždici.</p>
+  </header>
+
+  <!--
+    Nová služba = zkopíruj jeden <li> s odkazem a uprav ho.
+    --accent je barva dlaždice. Klávesová zkratka i stav (online/offline) se doplní samy z pořadí a z href.
+  -->
+  <ul class="grid">
+    <li>
+      <a class="tile" href="https://zpevnik.mat3s.cz" style="--accent: #f5a524">
+        <span class="icon" aria-hidden="true">🎸</span>
+        <h2>Zpěvník</h2>
+        <p>Písničky s akordy nad textem. Vybereš, co chceš zpívat, a vyjede z toho zpěvník do PDF.</p>
+        <span class="meta"><span class="dot-status"></span><span class="host">zpevnik.mat3s.cz</span><span class="state"></span></span>
+        <span class="arrow" aria-hidden="true">↗</span>
+      </a>
+    </li>
+    <li>
+      <a class="tile" href="https://mr-paralympia.mat3s.cz" style="--accent: #a98bff">
+        <span class="icon" aria-hidden="true">💪</span>
+        <h2>Mr. Paralympia</h2>
+        <p>Každý den o pět bodů víc, tři zaváhání a končíš. Kdo vydrží nejdéle, je Mr. Paralympia.</p>
+        <span class="meta"><span class="dot-status"></span><span class="host">mr-paralympia.mat3s.cz</span><span class="state"></span></span>
+        <span class="arrow" aria-hidden="true">↗</span>
+      </a>
+    </li>
+    <li>
+      <div class="tile soon">
+        <span class="icon" aria-hidden="true">＋</span>
+        <p>// další se staví</p>
+      </div>
+    </li>
+  </ul>
+</main>
+
+<footer>
+  <span>© <span id="year">2026</span> mat3s</span>
+  <span id="clock" aria-hidden="true"></span>
+</footer>
+
+<script>
+  const tiles = [...document.querySelectorAll('a.tile')];
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  // Keyboard shortcuts 1–9, numbered by tile order.
+  tiles.slice(0, 9).forEach((tile, i) => {
+    const kbd = document.createElement('kbd');
+    kbd.textContent = i + 1;
+    tile.append(kbd);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
+    const tile = tiles[Number(e.key) - 1];
+    if (tile) location.href = tile.href;
+  });
+
+  // Spotlight follows the pointer.
+  tiles.forEach((tile) => {
+    tile.addEventListener('pointermove', (e) => {
+      const r = tile.getBoundingClientRect();
+      tile.style.setProperty('--x', `${e.clientX - r.left}px`);
+      tile.style.setProperty('--y', `${e.clientY - r.top}px`);
+    });
+  });
+
+  // Is the service up? An opaque no-cors response still proves the server answered.
+  tiles.forEach(async (tile) => {
+    const dot = tile.querySelector('.dot-status');
+    const label = tile.querySelector('.state');
+    label.textContent = '…';
+    const started = performance.now();
+    try {
+      await fetch(tile.href, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      dot.dataset.state = 'up';
+      label.textContent = `${Math.round(performance.now() - started)} ms`;
+    } catch {
+      dot.dataset.state = 'down';
+      label.textContent = 'offline';
+    }
+  });
+
+  // Prague time in the footer, because why not.
+  const clock = document.getElementById('clock');
+  const fmt = new Intl.DateTimeFormat('cs-CZ', { timeZone: 'Europe/Prague', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const tick = () => { clock.textContent = `Praha ${fmt.format(new Date())}`; };
+  tick();
+  setInterval(tick, 1000);
+
+  // Scramble the title once on load.
+  if (!reduceMotion) {
+    const glyphs = '!<>-_\\/[]{}=+*^?#01';
+    const nodes = [];
+    const walk = (el) => el.childNodes.forEach((n) => (n.nodeType === 3 ? nodes.push(n) : walk(n)));
+    walk(document.getElementById('title'));
+    const finals = nodes.map((n) => n.textContent);
+    const total = finals.join('').length;
+    let frame = 0;
+    const step = () => {
+      let offset = 0;
+      nodes.forEach((n, i) => {
+        n.textContent = [...finals[i]].map((ch, j) => {
+          const settleAt = (offset + j) * 3 + 6;
+          return frame >= settleAt ? ch : glyphs[Math.floor(Math.random() * glyphs.length)];
+        }).join('');
+        offset += finals[i].length;
+      });
+      if (frame++ < total * 3 + 6) requestAnimationFrame(step);
+    };
+    step();
+  }
+</script>
+</body>
+</html>
