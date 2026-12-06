@@ -22,19 +22,69 @@ Další statický web je tedy jen nová složka a blok v `/srv/edge/Caddyfile`, 
 
 DNS: A záznam pro `mat3s.cz` i `www.mat3s.cz` na `207.154.251.240` a žádný AAAA, droplet nemá IPv6.
 
-Nahrání nebo aktualizace:
+Nahrání nebo aktualizace (`stats.json` na serveru generuje sběrač, proto se nepřepisuje):
 
 ```bash
-rsync -av --delete --exclude .DS_Store public/ root@207.154.251.240:/srv/static/mat3s.cz/
+rsync -av --delete --exclude .DS_Store --exclude stats.json public/ root@207.154.251.240:/srv/static/mat3s.cz/
 ```
 
-Caddy čte soubory z disku, takže restart není potřeba. Blok v `/srv/edge/Caddyfile`:
+Caddy čte soubory z disku, takže restart není potřeba.
+
+## Stav serveru (`/stav`)
+
+Stránka s využitím dropletu, vidět ji může jen přihlášený Google účet ze seznamu.
+
+- `stats/collect.py` každých 5 minut (systemd `mat3s-stats.timer`) zapíše
+  `/srv/static/mat3s.cz/stav/stats.json`: CPU, RAM, swap, disk, odchozí přenos za měsíc (limit 1000 GiB),
+  kontejnery, weby z `/srv/edge/Caddyfile` a jejich certifikáty, zálohy v `/srv/backups`, potřeba restartu.
+  Mezistav (čítače, historie za 7 dní) drží v `/var/lib/mat3s-stats/state.json`.
+- `public/stav/index.html` data zobrazí, prahy varování jsou v `LIMITS` na začátku skriptu.
+- Přihlášení dělá [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) jako služba `oauth2-proxy`
+  v `/srv/edge/docker-compose.yml` (jen na `127.0.0.1:4180`). Caddy se ho na každý požadavek na `/stav*`
+  zeptá (`forward_auth`) a nepřihlášeného pošle na Google.
+  - `/srv/edge/oauth2-proxy/oauth2-proxy.env`: Client ID a secret od Googlu a tajemství cookie (jen root).
+  - `/srv/edge/oauth2-proxy/emails.txt`: povolené účty, jeden na řádek, změna platí hned.
+  - Po změně `.env`: `cd /srv/edge && docker compose up -d oauth2-proxy`.
+
+Nasazení sběrače:
+
+```bash
+rsync -av stats/ root@207.154.251.240:/srv/stats/
+ssh root@207.154.251.240 'install -m 644 /srv/stats/mat3s-stats.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now mat3s-stats.timer'
+```
+
+Blok v `/srv/edge/Caddyfile`:
 
 ```
 mat3s.cz {
+	@html path / */ *.html
+	header @html Cache-Control "no-cache"
 	root * /srv/static/mat3s.cz
 	encode gzip
-	file_server
+
+	handle /oauth2/* {
+		reverse_proxy 127.0.0.1:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+
+	handle /stav* {
+		forward_auth 127.0.0.1:4180 {
+			uri /oauth2/auth
+			copy_headers X-Auth-Request-Email
+			@unauthorized status 401
+			handle_response @unauthorized {
+				redir * /oauth2/start?rd={uri}
+			}
+		}
+		header Cache-Control "no-store"
+		file_server
+	}
+
+	handle {
+		file_server
+	}
 }
 
 www.mat3s.cz {
