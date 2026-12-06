@@ -13,41 +13,31 @@ Lokálně stačí otevřít `public/index.html` v prohlížeči.
 
 ## Nasazení
 
-Web servíruje rovnou společný Caddy v `/srv/edge` na dropletu (ten, co dělá HTTPS pro
-`zpevnik` a `mr-paralympia`), takže nepotřebuje vlastní kontejner.
+Web servíruje rovnou společný Caddy v `/srv/edge` na dropletu (`207.154.251.240`, ten, co dělá HTTPS
+pro všechny subdomény), takže nepotřebuje vlastní kontejner.
 
-1. DNS: A záznam pro `mat3s.cz` i `www.mat3s.cz` na IP dropletu (`207.154.251.240`) a žádný AAAA,
-   droplet nemá IPv6.
-2. Soubory na droplet:
+Statické weby leží v `/srv/static/<doména>` a Caddy má celé `/srv/static` připojené jen pro čtení.
+Další statický web je tedy jen nová složka a blok v `/srv/edge/Caddyfile`, po kterém stačí
+`cd /srv/edge && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`, bez výpadku.
 
-   ```bash
-   rsync -av --delete --exclude .git --exclude .idea --exclude .DS_Store ./ root@207.154.251.240:/srv/mat3s.cz/
-   ```
+DNS: A záznam pro `mat3s.cz` i `www.mat3s.cz` na `207.154.251.240` a žádný AAAA, droplet nemá IPv6.
 
-3. V `/srv/edge/docker-compose.yml` přidej Caddymu volume se stránkou:
+Nahrání nebo aktualizace:
 
-   ```yaml
-       volumes:
-         - ./Caddyfile:/etc/caddy/Caddyfile:ro
-         - /srv/mat3s.cz/public:/srv/mat3s.cz:ro
-         - data:/data
-         - config:/config
-   ```
+```bash
+rsync -av --delete --exclude .DS_Store public/ root@207.154.251.240:/srv/static/mat3s.cz/
+```
 
-   a do `/srv/edge/Caddyfile`:
+Caddy čte soubory z disku, takže restart není potřeba. Blok v `/srv/edge/Caddyfile`:
 
-   ```
-   mat3s.cz {
-   	root * /srv/mat3s.cz
-   	encode gzip
-   	file_server
-   }
+```
+mat3s.cz {
+	root * /srv/static/mat3s.cz
+	encode gzip
+	file_server
+}
 
-   www.mat3s.cz {
-   	redir https://mat3s.cz{uri} permanent
-   }
-   ```
-
-   Pak `cd /srv/edge && docker compose up -d` (nový volume vyžaduje znovu vytvořit kontejner,
-   samotný restart nestačí).
-4. Aktualizace: zopakuj `rsync` z kroku 2. Caddy čte soubory z disku, takže restart není potřeba.
+www.mat3s.cz {
+	redir https://mat3s.cz{uri} permanent
+}
+```
