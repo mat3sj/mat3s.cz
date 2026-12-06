@@ -73,6 +73,7 @@ gzip -dc /srv/backups/mr_paralympia/paralympia-<datum>.sql.gz | (cd /srv/mr_para
 # Zpěvník (se zastavenou appkou)
 cd /root/zpevnik && docker compose stop web
 gzip -dc /srv/backups/zpevnik/zpevnik-<datum>.sqlite3.gz > /var/lib/docker/volumes/zpevnik_sqlite-data/_data/db.sqlite3
+chown 10001:10001 /var/lib/docker/volumes/zpevnik_sqlite-data/_data/db.sqlite3   # uživatel appky v kontejneru
 docker compose start web
 ```
 
