@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the droplet's databases every night
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Europe/Prague
+# If the droplet was off at 3:00, run the backup soon after it starts.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

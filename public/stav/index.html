@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stav serveru · mat3s.cz</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b12">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0b12;
+    --fg: #ecebf5;
+    --muted: #8d8ba3;
+    --line: rgba(255, 255, 255, .08);
+    --card: rgba(255, 255, 255, .035);
+    --ok: #3ddc84;
+    --warn: #f5a524;
+    --crit: #ff5d6c;
+    --accent: #a98bff;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(60vmax 40vmax at 0% 0%, rgba(109, 61, 245, .18), transparent 70%),
+      radial-gradient(50vmax 40vmax at 100% 100%, rgba(19, 194, 163, .12), transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--fg);
+    font-family: var(--sans);
+  }
+  main { width: min(1100px, 100% - 2.5rem); margin: 0 auto; padding: 2.5rem 0 3rem; }
+  a { color: var(--accent); }
+
+  .back { font-family: var(--mono); font-size: .85rem; color: var(--muted); text-decoration: none; }
+  .back:hover { color: var(--fg); }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -.03em; margin: .6rem 0 .3rem; }
+  .meta { font-family: var(--mono); font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+  .meta b { color: var(--fg); font-weight: 500; }
+
+  h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: .8rem;
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    font-weight: 500;
+    margin: 2.4rem 0 .9rem;
+  }
+
+  .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); backdrop-filter: blur(6px); }
+
+  /* Overall verdict. */
+  .verdict { margin-top: 1.8rem; padding: 1.2rem 1.4rem; display: flex; gap: 1rem; align-items: flex-start; }
+  .verdict .big { font-size: 2rem; line-height: 1; }
+  .verdict h3 { margin: 0 0 .2rem; font-size: 1.25rem; }
+  .verdict ul { margin: .4rem 0 0; padding-left: 1.1rem; color: var(--muted); line-height: 1.6; }
+  .verdict ul li b { color: var(--fg); font-weight: 600; }
+  .verdict[data-level="ok"] { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .verdict[data-level="warn"] { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+  .verdict[data-level="crit"] { border-color: color-mix(in srgb, var(--crit) 60%, transparent); }
+
+  /* Resource meters. */
+  .meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+  .meter { padding: 1.2rem 1.3rem 1rem; }
+  .meter header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .meter .label { color: var(--muted); font-size: .9rem; }
+  .meter .value { font-size: 2rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .meter .detail { font-family: var(--mono); font-size: .78rem; color: var(--muted); margin-top: .5rem; min-height: 2.4em; line-height: 1.5; }
+  .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .07); overflow: hidden; margin-top: .6rem; position: relative; }
+  .bar span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--c, var(--ok)); }
+  .bar .ghost { background: var(--c, var(--ok)); opacity: .3; }
+  .spark { display: block; width: 100%; height: 54px; margin-top: .8rem; }
+  .spark .area { fill: color-mix(in srgb, var(--c, var(--ok)) 18%, transparent); }
+  .spark .line { fill: none; stroke: var(--c, var(--ok)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .spark .limit { stroke: var(--crit); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
+  .spark-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: .68rem; color: var(--muted); margin-top: .2rem; }
+
+  [data-level="ok"] { --c: var(--ok); }
+  [data-level="warn"] { --c: var(--warn); }
+  [data-level="crit"] { --c: var(--crit); }
+  .meter[data-level="warn"] .value { color: var(--warn); }
+  .meter[data-level="crit"] .value { color: var(--crit); }
+
+  .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .toggle button {
+    font: inherit;
+    font-size: .75rem;
+    text-transform: none;
+    letter-spacing: 0;
+    padding: .3rem .7rem;
+    background: transparent;
+    color: var(--muted);
+    border: 0;
+    cursor: pointer;
+  }
+  .toggle button[aria-pressed="true"] { background: rgba(255, 255, 255, .1); color: var(--fg); }
+
+  /* Tables. */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: .7rem 1rem; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-family: var(--mono); font-size: .7rem; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.mono { font-family: var(--mono); font-size: .82rem; }
+  .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--c, var(--muted)); margin-right: .5rem; vertical-align: .05em; }
+  .minibar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .07); vertical-align: middle; margin-left: .6rem; overflow: hidden; }
+  .minibar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .warn-text { color: var(--warn); }
+  .crit-text { color: var(--crit); }
+  .muted { color: var(--muted); }
+
+  .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+  .fact { padding: 1rem 1.2rem; }
+  .fact .label { color: var(--muted); font-size: .85rem; }
+  .fact .value { font-size: 1.1rem; font-weight: 600; margin-top: .3rem; }
+  .fact .detail { font-family: var(--mono); font-size: .75rem; color: var(--muted); margin-top: .35rem; line-height: 1.5; }
+
+  .banner { margin-top: 1.5rem; padding: 1rem 1.2rem; border-radius: 12px; background: color-mix(in srgb, var(--crit) 15%, transparent); border: 1px solid color-mix(in srgb, var(--crit) 50%, transparent); }
+  .banner button { margin-left: .8rem; font: inherit; padding: .3rem .8rem; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .1); color: var(--fg); cursor: pointer; }
+
+  footer { margin-top: 3rem; font-family: var(--mono); font-size: .75rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">← mat3s.cz</a>
+  <h1>Stav serveru</h1>
+  <div class="meta" id="meta">Načítám…</div>
+  <div id="banner"></div>
+
+  <section class="card verdict" id="verdict" hidden></section>
+
+  <h2>Zdroje
+    <span class="toggle" role="group" aria-label="Období grafů">
+      <button type="button" data-range="86400" aria-pressed="true">24 h</button>
+      <button type="button" data-range="604800" aria-pressed="false">7 dní</button>
+    </span>
+  </h2>
+  <div class="meters" id="meters"></div>
+
+  <h2>Kontejnery</h2>
+  <div class="card table-wrap"><table id="containers"></table></div>
+
+  <h2>Weby</h2>
+  <div class="card table-wrap"><table id="sites"></table></div>
+
+  <h2>Systém</h2>
+  <div class="facts" id="facts"></div>
+
+  <footer>Data sbírá <code>/srv/stats/collect.py</code> na dropletu každých 5 minut, stránka se obnovuje sama.</footer>
+</main>
+
+<script>
+  // Limits: [warning, critical] in percent.
+  const LIMITS = {
+    cpu: [70, 90],
+    memory: [80, 90],
+    swap: [50, 80],
+    disk: [75, 90],
+    transfer: [75, 90],
+  };
+  const CERT_DAYS = [14, 5];
+  const BACKUP_HOURS = [36, 72];
+  const STALE_MINUTES = 15;
+
+  const nf = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+  const pct = (v) => (v > 0 && v < 0.1 ? '<\u00a00,1\u00a0%' : `${nf.format(v)}\u00a0%`);
+  const level = (value, [warn, crit]) => (value >= crit ? 'crit' : value >= warn ? 'warn' : 'ok');
+  const worst = (levels) => (levels.includes('crit') ? 'crit' : levels.includes('warn') ? 'warn' : 'ok');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  function bytes(n) {
+    const units = ['B', 'kB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return `${nf.format(n >= 100 ? Math.round(n) : n)}\u00a0${units[i]}`;
+  }
+
+  function duration(seconds) {
+    const d = Math.floor(seconds / 86400);
+    const h = Math.floor((seconds % 86400) / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    if (d) return `${d} d ${h} h`;
+    if (h) return `${h} h ${m} min`;
+    return `${m} min`;
+  }
+
+  const ago = (iso) => duration(Math.max(0, (Date.now() - new Date(iso)) / 1000));
+  const dateFmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const dayFmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
+
+  let data = null;
+  let range = 86400;
+
+  // A sparkline of one history column over the selected range, with the critical limit dashed.
+  function spark(column, max, limit) {
+    const now = data.history.at(-1)?.[0] ?? Date.now() / 1000;
+    const from = now - range;
+    const points = data.history.filter((s) => s[0] >= from && s[column] != null);
+    if (points.length < 2) {
+      return '<div class="spark-axis"><span>graf se ukáže po pár měřeních</span></div>';
+    }
+    const top = Math.max(max ?? 0, ...points.map((s) => s[column])) || 1;
+    const xy = points.map((s) => [((s[0] - from) / range) * 100, 30 - (s[column] / top) * 30]);
+    const line = xy.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+    const area = `${xy[0][0].toFixed(2)},30 ${line} ${xy.at(-1)[0].toFixed(2)},30`;
+    const limitY = limit != null && limit <= top ? 30 - (limit / top) * 30 : null;
+    return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+        <polygon class="area" points="${area}"/><polyline class="line" points="${line}"/>
+        ${limitY != null ? `<line class="limit" x1="0" x2="100" y1="${limitY}" y2="${limitY}"/>` : ''}
+      </svg>
+      <div class="spark-axis"><span>před ${range === 86400 ? '24 h' : '7 dny'}</span><span>teď</span></div>`;
+  }
+
+  function meter({ label, value, lvl, bar, ghost, detail, chart }) {
+    return `<article class="card meter" data-level="${lvl}">
+      <header><span class="label">${label}</span><span class="value">${value}</span></header>
+      <div class="bar">${ghost != null ? `<span class="ghost" style="width:${Math.min(ghost, 100)}%"></span>` : ''}<span style="width:${Math.min(bar, 100)}%"></span></div>
+      <div class="detail">${detail}</div>
+      ${chart}
+    </article>`;
+  }
+
+  function render() {
+    const d = data;
+    const issues = [];
+    const add = (lvl, text) => { if (lvl !== 'ok') issues.push([lvl, text]); };
+
+    const staleMin = (Date.now() - new Date(d.generated_at)) / 60000;
+    document.getElementById('meta').innerHTML = [
+      `<span><b>${esc(d.host.name)}</b></span>`,
+      `<span>${esc(d.host.os)}</span>`,
+      `<span>${d.host.cpus} vCPU</span>`,
+      `<span>běží ${duration(d.host.uptime_seconds)}</span>`,
+      `<span class="${staleMin > STALE_MINUTES ? 'crit-text' : ''}">aktualizováno před ${ago(d.generated_at)}</span>`,
+    ].join('');
+    add(staleMin > STALE_MINUTES ? 'crit' : 'ok', `Data jsou stará <b>${ago(d.generated_at)}</b>: sběrač neběží (<code>systemctl status mat3s-stats.timer</code>).`);
+
+    // Resources.
+    const cpu = d.cpu.percent ?? 0;
+    const cpuLvl = level(cpu, LIMITS.cpu);
+    add(cpuLvl, `CPU je vytížené na <b>${pct(cpu)}</b> (průměr za 5 min).`);
+
+    const m = d.memory;
+    const memPct = (100 * m.used) / m.total;
+    const memLvl = level(memPct, LIMITS.memory);
+    add(memLvl, `Paměť RAM je plná z <b>${pct(memPct)}</b>.`);
+
+    const swapPct = m.swap_total ? (100 * m.swap_used) / m.swap_total : 0;
+    const swapLvl = level(swapPct, LIMITS.swap);
+    add(swapLvl, `Swap je využitý na <b>${pct(swapPct)}</b>: RAM nestačí a server zpomaluje.`);
+
+    const diskPct = (100 * d.disk.used) / d.disk.total;
+    const diskLvl = level(diskPct, LIMITS.disk);
+    add(diskLvl, `Disk je plný z <b>${pct(diskPct)}</b>.`);
+
+    // Transfer: what was sent this month and where that pace ends by the end of the month.
+    const t = d.transfer;
+    const [year, month] = t.month.split('-').map(Number);
+    const monthStart = Date.UTC(year, month - 1, 1);
+    const monthEnd = Date.UTC(year, month, 1);
+    const since = Math.max(new Date(t.since).getTime(), monthStart);
+    const measured = Math.max(1, Date.now() - since);
+    const projected = t.tx + (t.tx / measured) * Math.max(0, monthEnd - Date.now());
+    const txPct = (100 * t.tx) / t.limit;
+    const projPct = (100 * projected) / t.limit;
+    const txLvl = level(projPct, LIMITS.transfer);
+    add(txLvl, `Odchozí přenos by do konce měsíce dosáhl <b>${pct(projPct)}</b> limitu.`);
+    const partial = since > monthStart ? `<br>měřeno od ${dayFmt.format(since)}` : '';
+
+    document.getElementById('meters').innerHTML = [
+      meter({
+        label: 'CPU', value: pct(cpu), lvl: cpuLvl, bar: cpu,
+        detail: `zátěž ${d.cpu.load.map((v) => nf.format(v)).join(' · ')} (1/5/15 min)<br>steal ${pct(d.cpu.steal_percent ?? 0)}`,
+        chart: spark(1, 100, LIMITS.cpu[1]),
+      }),
+      meter({
+        label: 'Paměť RAM', value: pct(memPct), lvl: memLvl, bar: memPct,
+        detail: `${bytes(m.used)} z ${bytes(m.total)}<br>volných ${bytes(m.total - m.used)}`,
+        chart: spark(2, 100, LIMITS.memory[1]),
+      }),
+      meter({
+        label: 'Swap', value: pct(swapPct), lvl: swapLvl, bar: swapPct,
+        detail: m.swap_total ? `${bytes(m.swap_used)} z ${bytes(m.swap_total)}<br>když roste, RAM nestačí` : 'swap není zapnutý',
+        chart: spark(3, 100, LIMITS.swap[1]),
+      }),
+      meter({
+        label: 'Disk', value: pct(diskPct), lvl: diskLvl, bar: diskPct,
+        detail: `${bytes(d.disk.used)} z ${bytes(d.disk.total)}<br>volných ${bytes(d.disk.total - d.disk.used)}`,
+        chart: spark(4, 100, LIMITS.disk[1]),
+      }),
+      meter({
+        label: 'Odchozí přenos', value: pct(txPct), lvl: txLvl, bar: txPct, ghost: projPct,
+        detail: `${bytes(t.tx)} z ${bytes(t.limit)} tento měsíc, odhad ${bytes(projected)}${partial}`,
+        chart: spark(5, null, null),
+      }),
+    ].join('');
+
+    // Containers.
+    const containers = Array.isArray(d.containers) ? d.containers : [];
+    if (!Array.isArray(d.containers)) add('warn', `Nepodařilo se zeptat Dockeru: ${esc(d.containers?.error ?? '')}`);
+    const maxMem = Math.max(1, ...containers.map((c) => c.mem));
+    document.getElementById('containers').innerHTML = `<thead><tr>
+        <th>Kontejner</th><th>Stav</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Restarty</th><th class="num">Běží</th>
+      </tr></thead><tbody>${containers.map((c) => {
+        const running = c.state === 'running';
+        const lvl = !running || c.health === 'unhealthy' ? 'crit' : c.restarts > 0 ? 'warn' : 'ok';
+        add(lvl, lvl === 'crit'
+          ? `Kontejner <b>${esc(c.name)}</b> je ${esc(c.health === 'unhealthy' ? 'unhealthy' : c.state)}.`
+          : `Kontejner <b>${esc(c.name)}</b> se ${c.restarts}× restartoval.`);
+        return `<tr data-level="${lvl}">
+          <td class="mono"><span class="dot"></span>${esc(c.name)}</td>
+          <td>${esc(c.state)}${c.health ? ` <span class="muted">(${esc(c.health)})</span>` : ''}</td>
+          <td class="num">${pct(c.cpu_percent)}</td>
+          <td class="num">${bytes(c.mem)}<span class="minibar"><span style="width:${(100 * c.mem) / maxMem}%"></span></span></td>
+          <td class="num ${c.restarts ? 'warn-text' : ''}">${c.restarts}</td>
+          <td class="num">${running ? duration((Date.now() - new Date(c.started_at)) / 1000) : '–'}</td>
+        </tr>`;
+      }).join('')}</tbody>`;
+
+    // Sites.
+    document.getElementById('sites').innerHTML = `<thead><tr>
+        <th>Web</th><th class="num">HTTP</th><th class="num">Odezva</th><th class="num">Certifikát vyprší</th>
+      </tr></thead><tbody>${d.sites.map((s) => {
+        const days = s.cert_expires ? (new Date(s.cert_expires) - Date.now()) / 86400000 : null;
+        const certLvl = days == null ? 'crit' : days < CERT_DAYS[1] ? 'crit' : days < CERT_DAYS[0] ? 'warn' : 'ok';
+        const httpLvl = s.error || s.status >= 500 ? 'crit' : s.status >= 400 ? 'warn' : 'ok';
+        const lvl = worst([certLvl, httpLvl]);
+        add(httpLvl, `Web <b>${esc(s.domain)}</b> ${s.error ? `neodpovídá (${esc(s.error)})` : `vrací HTTP ${s.status}`}.`);
+        if (days != null) add(certLvl, `Certifikát <b>${esc(s.domain)}</b> vyprší za ${Math.floor(days)} dní (Caddy ho měl už obnovit).`);
+        return `<tr data-level="${lvl}">
+          <td class="mono"><span class="dot"></span><a href="https://${esc(s.domain)}">${esc(s.domain)}</a></td>
+          <td class="num ${httpLvl !== 'ok' ? `${httpLvl}-text` : ''}">${s.error ? 'chyba' : s.status}</td>
+          <td class="num">${s.ms != null ? `${s.ms} ms` : '–'}</td>
+          <td class="num ${certLvl !== 'ok' ? `${certLvl}-text` : ''}">${days != null ? `za ${Math.floor(days)} dní` : '–'}</td>
+        </tr>`;
+      }).join('')}</tbody>`;
+
+    // System facts.
+    // One card per app with backups; none at all is a warning too.
+    const backups = (d.backups ?? []).map((b) => {
+      if (!b.count) {
+        add('warn', `Záloha <b>${esc(b.name)}</b> zatím neproběhla.`);
+        return { label: `Záloha ${esc(b.name)}`, lvl: 'warn', value: 'Žádná', detail: `/srv/backups/${esc(b.name)} je prázdné` };
+      }
+      const hours = (Date.now() - new Date(b.newest_at)) / 3600000;
+      const lvl = level(hours, BACKUP_HOURS);
+      add(lvl, `Poslední záloha <b>${esc(b.name)}</b> je stará ${ago(b.newest_at)}.`);
+      return {
+        label: `Záloha ${esc(b.name)}`, lvl, value: `před ${ago(b.newest_at)}`,
+        detail: `${esc(b.newest)} (${bytes(b.newest_bytes)})<br>${b.count} záloh, celkem ${bytes(b.bytes)}`,
+      };
+    });
+    if (!backups.length) {
+      add('warn', '<b>Zálohy</b> nejsou nastavené: v <code>/srv/backups</code> nic není.');
+      backups.push({ label: 'Zálohy', lvl: 'warn', value: 'Žádné', detail: 'v /srv/backups nic není: databáze se nezálohují' });
+    }
+    const reboot = d.host.reboot_required;
+    add(reboot ? 'warn' : 'ok', '<b>Restart</b>: systém čeká na restart po aktualizaci.');
+    document.getElementById('facts').innerHTML = [
+      ...backups,
+      { label: 'Restart po aktualizaci', lvl: reboot ? 'warn' : 'ok', value: reboot ? 'Potřeba' : 'Není potřeba',
+        detail: reboot ? 'jádro nebo knihovny čekají na restart (<code>reboot</code>)' : 'systém je aktuální' },
+      { label: 'Běží od', lvl: 'ok', value: dateFmt.format(Date.now() - d.host.uptime_seconds * 1000), detail: `${duration(d.host.uptime_seconds)} bez restartu` },
+    ].map((f) => `<article class="card fact" data-level="${f.lvl}">
+        <div class="label"><span class="dot"></span>${f.label}</div>
+        <div class="value ${f.lvl !== 'ok' ? `${f.lvl}-text` : ''}">${f.value}</div>
+        <div class="detail">${f.detail}</div>
+      </article>`).join('');
+
+    // Verdict on top.
+    const lvl = worst(issues.map(([l]) => l));
+    const verdict = document.getElementById('verdict');
+    verdict.hidden = false;
+    verdict.dataset.level = lvl;
+    issues.sort((a, b) => (a[0] === b[0] ? 0 : a[0] === 'crit' ? -1 : 1));
+    verdict.innerHTML = lvl === 'ok'
+      ? '<span class="big">✅</span><div><h3>Vše v pořádku</h3><span class="muted">Žádný limit se zatím neblíží.</span></div>'
+      : `<span class="big">${lvl === 'crit' ? '🚨' : '⚠️'}</span><div><h3>${lvl === 'crit' ? 'Je potřeba zasáhnout' : 'Pár věcí k pohlídání'}</h3>
+          <ul>${issues.map(([l, text]) => `<li class="${l}-text"><span>${text}</span></li>`).join('')}</ul></div>`;
+  }
+
+  async function load() {
+    const banner = document.getElementById('banner');
+    try {
+      // A redirect here means the sign-in expired (the proxy sends us to Google).
+      const res = await fetch('stats.json', { cache: 'no-store', redirect: 'manual' });
+      if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+        banner.innerHTML = '<div class="banner">Přihlášení vypršelo.<button type="button" onclick="location.reload()">Přihlásit znovu</button></div>';
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+      banner.innerHTML = '';
+      render();
+    } catch (err) {
+      banner.innerHTML = `<div class="banner">Data se nepodařilo načíst: ${esc(err.message)}</div>`;
+    }
+  }
+
+  document.querySelectorAll('.toggle button').forEach((btn) => btn.addEventListener('click', () => {
+    range = Number(btn.dataset.range);
+    document.querySelectorAll('.toggle button').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    if (data) render();
+  }));
+
+  load();
+  setInterval(load, 60000);
+</script>
+</body>
+</html>

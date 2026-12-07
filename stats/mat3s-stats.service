@@ -1,0 +1,8 @@
+[Unit]
+Description=Collect droplet usage for mat3s.cz/stav
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /srv/stats/collect.py
+Nice=10

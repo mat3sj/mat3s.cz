@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up the droplet's databases into /srv/backups
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/backup/backup.sh
+Nice=10
