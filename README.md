@@ -59,6 +59,7 @@ ssh root@207.154.251.240 'install -m 644 /srv/stats/mat3s-stats.* /etc/systemd/s
 do `/srv/backups/<aplikace>/` a nechá je tam 14 dní:
 
 - Mr. Paralympia: `pg_dump` z kontejneru `db`, `paralympia-<datum>.sql.gz`, ověřený podle konce dumpu.
+- Čárky: jejich databáze `carky` ve stejném Postgresu, `carky-<datum>.sql.gz`, ověřená stejně.
 - Zpěvník: online záloha SQLite z volume `zpevnik_sqlite-data`, `zpevnik-<datum>.sqlite3.gz`,
   ověřená přes `PRAGMA integrity_check`.
 
@@ -70,6 +71,10 @@ Obnova:
 ```bash
 # Mr. Paralympia
 gzip -dc /srv/backups/mr_paralympia/paralympia-<datum>.sql.gz | (cd /srv/mr_paralympia && docker compose exec -T db psql -U paralympia paralympia)
+# Čárky (se zastavenou appkou; do prázdné databáze carky)
+cd /srv/carky && docker compose stop
+gzip -dc /srv/backups/carky/carky-<datum>.sql.gz | (cd /srv/mr_paralympia && docker compose exec -T db psql -U paralympia carky)
+cd /srv/carky && docker compose start
 # Zpěvník (se zastavenou appkou)
 cd /root/zpevnik && docker compose stop web
 gzip -dc /srv/backups/zpevnik/zpevnik-<datum>.sqlite3.gz > /var/lib/docker/volumes/zpevnik_sqlite-data/_data/db.sqlite3

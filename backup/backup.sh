@@ -8,11 +8,17 @@ DEST=/srv/backups
 KEEP_DAYS=14
 day=$(date +%F)
 umask 077
-mkdir -p "$DEST/mr_paralympia" "$DEST/zpevnik"
+mkdir -p "$DEST/mr_paralympia" "$DEST/carky" "$DEST/zpevnik"
 
 # Mr. Paralympia: Postgres in Docker, dumped as plain SQL.
 out="$DEST/mr_paralympia/paralympia-$day.sql.gz"
 (cd /srv/mr_paralympia && docker compose exec -T db pg_dump -U paralympia paralympia) | gzip > "$out.tmp"
+gzip -dc "$out.tmp" | tail -n 5 | grep -q "PostgreSQL database dump complete"
+mv "$out.tmp" "$out"
+
+# Čárky: their own database in Mr. Paralympia's Postgres.
+out="$DEST/carky/carky-$day.sql.gz"
+(cd /srv/mr_paralympia && docker compose exec -T db pg_dump -U paralympia carky) | gzip > "$out.tmp"
 gzip -dc "$out.tmp" | tail -n 5 | grep -q "PostgreSQL database dump complete"
 mv "$out.tmp" "$out"
 
